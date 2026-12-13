@@ -1,0 +1,20 @@
+# Build context'e gereksiz/gizli şeyler girmesin (hem hız hem güvenlik)
+.git
+.gitignore
+.env
+.env.*
+*.pem
+*.key
+kubeconfig*
+bin/
+/api
+*.test
+coverage.*
+infra/
+deploy/
+docs/
+README.md
+.github/
+.idea/
+.vscode/
+.DS_Store
