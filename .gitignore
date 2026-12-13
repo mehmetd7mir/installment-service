@@ -1,0 +1,28 @@
+# Go
+/bin/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Gizli bilgiler: asla commit'lenmez
+.env
+.env.*
+*.pem
+*.key
+kubeconfig*
+
+# Terraform (lock dosyası HARİÇ: commit'lenir)
+**/.terraform/*
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+
+# go build ./cmd/api ile oluşan çalıştırılabilir dosya
+/api
