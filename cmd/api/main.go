@@ -71,3 +71,5 @@ func main() {
 	}
 	slog.Info("bye")
 }
+
+func unrelated() {}
