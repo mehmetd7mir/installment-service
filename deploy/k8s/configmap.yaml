@@ -1,0 +1,9 @@
+# ConfigMap: gizli OLMAYAN ayarlar. Pod'a env olarak girer (12-factor).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: installment-config
+  namespace: installment
+data:
+  PORT: "8080"
+  LOG_LEVEL: "info"

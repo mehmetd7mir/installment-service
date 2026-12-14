@@ -1,0 +1,61 @@
+# Deployment: "şu imajdan 2 kopya çalışsın, biri ölürse yenisini aç, güncellemeyi kademeli yap".
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: installment-api
+  namespace: installment
+  labels:
+    app: installment-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: installment-api
+  template:
+    metadata:
+      labels:
+        app: installment-api
+    spec:
+      containers:
+        - name: api
+          image: installment-service:dev
+          # İmaj kind'a manuel yüklendi pull yapmicam
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: installment-config
+
+          # TODO(Mehmet) #1: Readiness probe. Hangi path "trafik alabilir misin?" sorusuna cevap veriyordu?
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: 8080
+            initialDelaySeconds: 2
+            periodSeconds: 5
+
+          # TODO(Mehmet) #2: Liveness probe. Hangi path "süreç yaşıyor mu?" sorusuna cevap veriyordu?
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+          # TODO(Mehmet) #3: requests = scheduler'ın pod'a GARANTİ ayırdığı kaynak, limits = TAVAN.
+          # Küçük bir Go servisi için başlangıç önerisi: cpu 50m, memory 32Mi (limit: 200m, 64Mi).
+          # "m" = milicore (1000m = 1 çekirdek), "Mi" = mebibayt.
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 64Mi
+
+          # Güvenlik: root olma, ayrıcalık yükseltme, dosya sistemi salt-okunur.
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true

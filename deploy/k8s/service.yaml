@@ -1,0 +1,15 @@
+# Service: pod'lar gelip gider (IP'leri değişir). Service sabit bir adres + yük dağıtımı sağlar.
+# "selector" ile app=installment-api etiketli HAZIR (ready) pod'lara trafik yollar.
+apiVersion: v1
+kind: Service
+metadata:
+  name: installment-api
+  namespace: installment
+spec:
+  type: ClusterIP
+  selector:
+    app: installment-api
+  ports:
+    - name: http
+      port: 80          # Service'in dinlediği port
+      targetPort: 8080  # pod içindeki uygulamanın portu
