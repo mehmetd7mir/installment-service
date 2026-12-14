@@ -1,0 +1,78 @@
+# Postgres'i cluster içinde çalıştırmak ÖĞRENME amaçlı. Gerçek hayatta yönetilen DB (AWS RDS) tercih edilir:
+# yedek, yama, yüksek erişilebilirlik ve failover'ı sağlayıcı yönetir; StatefulSet'te bunlar bizim işimiz.
+#
+# Şifre Secret'ta durur ve repoya GİRMEZ. Şu komutla elle oluşturulur:
+#   kubectl -n installment create secret generic postgres-secret --from-literal=POSTGRES_PASSWORD='<şifre>'
+---
+# Headless Service (clusterIP: None): tek bir sanal IP yok, "postgres" adı doğrudan pod'a çözülür.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: installment
+spec:
+  clusterIP: None
+  selector:
+    app: postgres
+  ports:
+    - name: pg
+      port: 5432
+---
+# StatefulSet: Deployment'tan farkı sabit isim (postgres-0) ve pod'a bağlı kalıcı disk (PVC).
+# Pod silinse de disk kalır, yeni pod aynı diske bağlanır.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: installment
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports:
+            - containerPort: 5432
+          env:
+            - name: POSTGRES_USER
+              value: installment
+            - name: POSTGRES_DB
+              value: installment
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: postgres-secret
+                  key: POSTGRES_PASSWORD
+            # Disk köküne "lost+found" gelebilir; Postgres boş klasör ister -> alt klasör kullan.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "installment", "-d", "installment"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
