@@ -1,6 +1,9 @@
 package installment
 
-import "time"
+import (
+	"errors"
+	"time"
+)
 
 // Statuses. They are plain strings because the database stores them as text.
 const (
@@ -10,6 +13,12 @@ const (
 
 	OrderActive    = "active"
 	OrderCompleted = "completed"
+)
+
+// Errors that the store returns. The HTTP layer turns them into status codes.
+var (
+	ErrNotFound    = errors.New("not found")                // -> 404
+	ErrAlreadyPaid = errors.New("installment already paid") // -> 409
 )
 
 // Installment is one part of an order.

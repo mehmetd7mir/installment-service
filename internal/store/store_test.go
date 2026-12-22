@@ -2,12 +2,17 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/mehmetd7mir/installment-service/internal/installment"
 )
 
 // newTestStore connects to a real Postgres. The tests are skipped when
@@ -71,5 +76,129 @@ func TestCreateOrderTooSmallSavesNothing(t *testing.T) {
 	}
 	if count != 0 {
 		t.Errorf("database has %d orders, want 0", count)
+	}
+}
+
+const unknownID = "00000000-0000-0000-0000-000000000000"
+
+func newTestOrder(t *testing.T, s *Store) installment.Order {
+	t.Helper()
+	customer := fmt.Sprintf("test-%d", time.Now().UnixNano())
+	order, err := s.CreateOrder(context.Background(), customer, 1001, "USD", time.Now())
+	if err != nil {
+		t.Fatalf("CreateOrder: %v", err)
+	}
+	return order
+}
+
+func TestPayInstallment(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	order := newTestOrder(t, s)
+	first := order.Installments[0].ID
+
+	// 1) First payment works.
+	paid, err := s.PayInstallment(ctx, first)
+	if err != nil {
+		t.Fatalf("first payment: %v", err)
+	}
+	if paid.Status != "paid" || paid.PaidAt == nil {
+		t.Errorf("got status %q and paid_at %v, want paid and a time", paid.Status, paid.PaidAt)
+	}
+
+	// 2) Paying again is refused (this becomes HTTP 409).
+	if _, err := s.PayInstallment(ctx, first); !errors.Is(err, installment.ErrAlreadyPaid) {
+		t.Errorf("second payment: error = %v, want ErrAlreadyPaid", err)
+	}
+
+	// 3) An id that does not exist (this becomes HTTP 404).
+	if _, err := s.PayInstallment(ctx, unknownID); !errors.Is(err, installment.ErrNotFound) {
+		t.Errorf("unknown id: error = %v, want ErrNotFound", err)
+	}
+
+	// 4) The order is still active, because 3 installments are unpaid.
+	got, err := s.GetOrder(ctx, order.ID)
+	if err != nil {
+		t.Fatalf("GetOrder: %v", err)
+	}
+	if got.Status != installment.OrderActive {
+		t.Errorf("order status = %q, want active", got.Status)
+	}
+}
+
+// All 4 installments paid at the same moment: the order must still become completed.
+func TestPayAllInstallmentsAtOnceCompletesOrder(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	order := newTestOrder(t, s)
+
+	var wg sync.WaitGroup
+	for _, in := range order.Installments {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if _, err := s.PayInstallment(ctx, in.ID); err != nil {
+				t.Errorf("pay %d: %v", in.Seq, err)
+			}
+		}()
+	}
+	wg.Wait()
+
+	got, err := s.GetOrder(ctx, order.ID)
+	if err != nil {
+		t.Fatalf("GetOrder: %v", err)
+	}
+	if got.Status != installment.OrderCompleted {
+		t.Errorf("order status = %q, want completed", got.Status)
+	}
+}
+
+// 10 requests pay the SAME installment at the same moment: exactly one may win.
+func TestPaySameInstallmentTwiceAtOnce(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	id := newTestOrder(t, s).Installments[0].ID
+
+	var wg sync.WaitGroup
+	var ok, conflict atomic.Int32
+	for range 10 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := s.PayInstallment(ctx, id)
+			switch {
+			case err == nil:
+				ok.Add(1)
+			case errors.Is(err, installment.ErrAlreadyPaid):
+				conflict.Add(1)
+			default:
+				t.Errorf("unexpected error: %v", err)
+			}
+		}()
+	}
+	wg.Wait()
+
+	if ok.Load() != 1 || conflict.Load() != 9 {
+		t.Errorf("got %d successes and %d conflicts, want 1 and 9", ok.Load(), conflict.Load())
+	}
+}
+
+func TestListOrdersByCustomer(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	order := newTestOrder(t, s)
+
+	orders, err := s.ListOrdersByCustomer(ctx, order.CustomerID)
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	if len(orders) != 1 || len(orders[0].Installments) != 4 {
+		t.Errorf("got %d orders, want 1 order with 4 installments", len(orders))
+	}
+
+	// A customer without orders gets an empty list, not an error and not nil.
+	none, err := s.ListOrdersByCustomer(ctx, "nobody-"+order.CustomerID)
+	if err != nil || none == nil || len(none) != 0 {
+		t.Errorf("unknown customer: got %v, %v; want an empty list and no error", none, err)
 	}
 }
