@@ -1,0 +1,7 @@
+# kind on your Mac: the image was loaded with "kind load", so no pull.
+image:
+  repository: installment-service
+  tag: dev
+  pullPolicy: IfNotPresent
+ingress:
+  enabled: false

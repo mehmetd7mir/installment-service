@@ -1,0 +1,42 @@
+# Default values. Every {{ .Values.something }} in templates/ reads from here.
+# values-local.yaml and values-aws.yaml only change what is different.
+
+replicaCount: 2
+
+image:
+  repository: installment-service
+  tag: dev
+  pullPolicy: IfNotPresent
+
+app:
+  port: 8080
+  logLevel: info
+
+# The database is NOT part of this chart (it keeps data, so we install it on its own).
+# The password comes from a Secret that we create with a command, never from a file.
+postgres:
+  host: postgres
+  database: installment
+  user: installment
+  secretName: postgres-secret
+  secretKey: POSTGRES_PASSWORD
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 32Mi
+  limits:
+    cpu: 200m
+    memory: 64Mi
+
+ingress:
+  enabled: false
+  className: traefik
+
+migrate:
+  image: migrate/migrate:v4.20.1
+  configMapName: migrations # created with: kubectl create configmap migrations --from-file=migrations/
+
+overdue:
+  enabled: true
+  schedule: "*/5 * * * *" # every 5 minutes (minute hour day month weekday)

@@ -241,3 +241,23 @@ func (s *Store) PayInstallment(ctx context.Context, id string) (installment.Inst
 	}
 	return in, nil
 }
+
+// MarkOverdue changes every installment that is still "pending" and whose due date
+// is before today to "overdue". It returns how many installments were changed.
+// An installment that is due TODAY is not late yet. A paid installment is never touched.
+func (s *Store) MarkOverdue(ctx context.Context, today time.Time) (int64, error) {
+	// Exec runs a command and tells how many rows it changed (we do not need the rows back).
+	// "status = 'pending'" makes sure we never touch a paid installment.
+	// "due_date < today" means strictly BEFORE today: an installment due today is not late yet.
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE installments
+		 SET status = 'overdue'
+		 WHERE status = 'pending'
+		   AND due_date < $1::date`,
+		today.Format(installment.DateLayout))
+	if err != nil {
+		return 0, fmt.Errorf("mark overdue: %w", err)
+	}
+	// Second run: the rows are already "overdue", so the WHERE finds nothing and this is 0.
+	return tag.RowsAffected(), nil
+}

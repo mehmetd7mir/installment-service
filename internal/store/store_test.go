@@ -202,3 +202,49 @@ func TestListOrdersByCustomer(t *testing.T) {
 		t.Errorf("unknown customer: got %v, %v; want an empty list and no error", none, err)
 	}
 }
+
+func TestMarkOverdue(t *testing.T) {
+	s := newTestStore(t)
+	ctx := context.Background()
+	customer := fmt.Sprintf("test-%d", time.Now().UnixNano())
+
+	// An order that started 40 days ago: the installments are due 40, 26 and 12 days ago,
+	// and the last one in 2 days. So three are late and one is not.
+	start := time.Now().AddDate(0, 0, -40)
+	order, err := s.CreateOrder(ctx, customer, 1001, "USD", start)
+	if err != nil {
+		t.Fatalf("CreateOrder: %v", err)
+	}
+	// The customer paid installment 2 in time: it must stay "paid".
+	if _, err := s.PayInstallment(ctx, order.Installments[1].ID); err != nil {
+		t.Fatalf("pay: %v", err)
+	}
+
+	changed, err := s.MarkOverdue(ctx, time.Now())
+	if err != nil {
+		t.Fatalf("MarkOverdue: %v", err)
+	}
+	if changed < 2 { // other test data in the database can add more, so "at least"
+		t.Errorf("changed = %d, want at least 2", changed)
+	}
+
+	got, err := s.GetOrder(ctx, order.ID)
+	if err != nil {
+		t.Fatalf("GetOrder: %v", err)
+	}
+	want := []string{"overdue", "paid", "overdue", "pending"}
+	for i, in := range got.Installments {
+		if in.Status != want[i] {
+			t.Errorf("installment %d: status = %q, want %q", in.Seq, in.Status, want[i])
+		}
+	}
+
+	// Running it a second time changes nothing (safe to run every 5 minutes).
+	again, err := s.MarkOverdue(ctx, time.Now())
+	if err != nil {
+		t.Fatalf("MarkOverdue again: %v", err)
+	}
+	if again != 0 {
+		t.Errorf("second run changed %d rows, want 0", again)
+	}
+}
