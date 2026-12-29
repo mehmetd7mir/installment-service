@@ -8,22 +8,22 @@ terraform {
   }
 }
 
-# provider: Terraform'un AWS ile konuşmasını sağlayan eklenti.
+# provider: plugin that talks to AWS
 provider "aws" {
   region = var.region
 
-  # Oluşan her kaynağa etiket: konsolda "bu projeden ne kaldı?" diye kolayca bulunur.
+  # tag on every resource, easy to find in the console
   default_tags {
     tags = { Project = "installment-service" }
   }
 }
 
-# data = AWS'de ZATEN var olan bir şeyi oku (bir şey oluşturmaz).
+# data: read something that already exists
 data "aws_vpc" "default" {
   default = true
 }
 
-# En güncel resmi Ubuntu 24.04 (arm64) imajı. 099720109477 = Canonical (Ubuntu'nun sahibi).
+# latest Ubuntu 24.04 (arm64); 099720109477 is Canonical
 data "aws_ami" "ubuntu" {
   most_recent = true
   owners      = ["099720109477"]
@@ -34,7 +34,7 @@ data "aws_ami" "ubuntu" {
   }
 }
 
-# resource = Terraform'un OLUŞTURACAĞI şey.
+# resource: something Terraform creates
 resource "aws_key_pair" "ssh" {
   key_name   = "installment-key"
   public_key = file(pathexpand(var.ssh_public_key_path))
@@ -46,15 +46,15 @@ resource "aws_instance" "k3s" {
   key_name               = aws_key_pair.ssh.key_name
   vpc_security_group_ids = [aws_security_group.k3s.id]
 
-  # Sunucu ilk açıldığında bu script bir kez çalışır: k3s kurar.
+  # runs once on first boot: installs k3s
   user_data = file("${path.module}/user_data.sh")
 
-  # IMDSv2 zorunlu (sunucu metadata'sı için token gerekir, güvenlik).
+  # IMDSv2 required (token for instance metadata)
   metadata_options {
     http_tokens = "required"
   }
 
-  # "standard": CPU kredisi bitince yavaşlar ama ekstra ücret YAZMAZ.
+  # "standard": slows down when credits run out, no extra cost
   credit_specification {
     cpu_credits = "standard"
   }
@@ -65,7 +65,7 @@ resource "aws_instance" "k3s" {
   }
 
   lifecycle {
-    ignore_changes = [ami] # yeni Ubuntu imajı çıktı diye sunucuyu silip yeniden kurma
+    ignore_changes = [ami] # do not rebuild the server for a new image
   }
 
   tags = { Name = "installment-k3s" }

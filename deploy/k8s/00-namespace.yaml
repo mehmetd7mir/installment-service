@@ -1,4 +1,4 @@
-# Namespace: cluster içinde "klasör" gibi bir izolasyon alanı. Bu projenin her şeyi burada durur.
+# namespace: everything of this project lives here
 apiVersion: v1
 kind: Namespace
 metadata:

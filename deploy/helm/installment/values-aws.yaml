@@ -1,5 +1,4 @@
-# k3s on AWS: the image comes from GHCR.
-# The tag is NOT written here. Give it when you install:  --set image.tag=<commit sha>
+# k3s on AWS: image from GHCR; set the tag at install time: --set image.tag=<commit sha>
 image:
   repository: ghcr.io/mehmetd7mir/installment-service
   pullPolicy: IfNotPresent

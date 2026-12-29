@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// statusRecorder remembers the status code, because http.ResponseWriter cannot tell it later.
+// statusRecorder remembers the status code (ResponseWriter does not expose it).
 type statusRecorder struct {
 	http.ResponseWriter
 	status int
@@ -26,14 +26,13 @@ func logRequests(next http.Handler) http.Handler {
 		next.ServeHTTP(rec, r)
 		elapsed := time.Since(start)
 
-		// The label "route" must be the PATTERN ("GET /orders/{id}"), not the real path
-		// ("/orders/9f1c..."). A real path is different for every order, and Prometheus
-		// would create a new line for each one and run out of memory.
-		route := r.Pattern // the router fills it in after routing
+		// route is the pattern ("GET /orders/{id}"), not the real path.
+		// A real path differs for every order and would create too many series.
+		route := r.Pattern
 		if route == "" {
-			route = "unmatched" // no route matched (404 from the router)
+			route = "unmatched"
 		}
-		status := strconv.Itoa(rec.status) // labels are text, so 201 becomes "201"
+		status := strconv.Itoa(rec.status)
 
 		httpRequestsTotal.WithLabelValues(r.Method, route, status).Inc()
 		httpRequestDuration.WithLabelValues(r.Method, route).Observe(elapsed.Seconds())

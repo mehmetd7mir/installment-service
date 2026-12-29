@@ -13,7 +13,7 @@ import (
 	"github.com/mehmetd7mir/installment-service/internal/installment"
 )
 
-// Store keeps a pool of database connections. It is safe to use from many goroutines.
+// Store holds the connection pool.
 type Store struct {
 	pool *pgxpool.Pool
 }
@@ -22,30 +22,27 @@ func New(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool}
 }
 
-// Ping checks that the database answers. /readyz will use it later.
+// Ping is used by /readyz.
 func (s *Store) Ping(ctx context.Context) error {
 	return s.pool.Ping(ctx)
 }
 
-// CreateOrder saves the order and its 4 installments in ONE transaction:
-// either everything is saved, or nothing is.
+// CreateOrder saves the order and its 4 installments in one transaction.
 func (s *Store) CreateOrder(ctx context.Context, customerID string, amountCents int64, currency string, today time.Time) (installment.Order, error) {
 	plan, err := installment.Plan(amountCents, today)
 	if err != nil {
 		return installment.Order{}, err
 	}
 
-	// BEGIN: open the transaction.
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return installment.Order{}, fmt.Errorf("begin: %w", err)
 	}
-	// ROLLBACK safety net. If we return early because of an error, this undoes everything.
-	// After a successful Commit it does nothing, so it is safe to leave it here.
+	// no-op after Commit; undoes everything if we return early with an error
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// EXAMPLE: insert the order. RETURNING gives us the id and time that the database created.
-	// $1, $2 ... are the places for values (never glue text into SQL: SQL injection!).
+	// insert the order; RETURNING gives back the generated id and time
+	// $1.. are placeholders, never build SQL from strings (SQL injection)
 	order := installment.Order{
 		CustomerID:  customerID,
 		AmountCents: amountCents,
@@ -62,12 +59,12 @@ func (s *Store) CreateOrder(ctx context.Context, customerID string, amountCents 
 		return installment.Order{}, fmt.Errorf("insert order: %w", err)
 	}
 
-	// Insert the 4 installments, one by one, inside the same transaction.
+	// insert the 4 installments in the same transaction
 	for i := range plan {
-		// The installment must point to its order. We know the order id only now.
+		// the order id is known only now
 		plan[i].OrderID = order.ID
 
-		// $4::date turns the text "2026-12-19" into a real date.
+		// $4::date: text -> date
 		err = tx.QueryRow(ctx,
 			`INSERT INTO installments (order_id, seq, amount_cents, due_date, status)
 			 VALUES ($1, $2, $3, $4::date, $5)
@@ -79,7 +76,6 @@ func (s *Store) CreateOrder(ctx context.Context, customerID string, amountCents 
 		}
 	}
 
-	// COMMIT: everything worked, make it permanent.
 	if err := tx.Commit(ctx); err != nil {
 		return installment.Order{}, fmt.Errorf("commit: %w", err)
 	}
@@ -95,7 +91,7 @@ func (s *Store) GetOrder(ctx context.Context, id string) (installment.Order, err
 		`SELECT id, customer_id, amount_cents, currency, status, created_at
 		 FROM orders WHERE id = $1`, id,
 	).Scan(&order.ID, &order.CustomerID, &order.AmountCents, &order.Currency, &order.Status, &order.CreatedAt)
-	if errors.Is(err, pgx.ErrNoRows) { // the query worked, but there is no such row
+	if errors.Is(err, pgx.ErrNoRows) {
 		return installment.Order{}, installment.ErrNotFound
 	}
 	if err != nil {
@@ -111,7 +107,7 @@ func (s *Store) GetOrder(ctx context.Context, id string) (installment.Order, err
 }
 
 // ListOrdersByCustomer returns all orders of a customer, newest first.
-// It never returns nil, so the JSON answer is [] and not null.
+// Never returns nil (JSON gives [] not null).
 func (s *Store) ListOrdersByCustomer(ctx context.Context, customerID string) ([]installment.Order, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT id, customer_id, amount_cents, currency, status, created_at
@@ -124,7 +120,7 @@ func (s *Store) ListOrdersByCustomer(ctx context.Context, customerID string) ([]
 
 	orders := []installment.Order{}
 	ids := []string{}
-	for rows.Next() { // one loop turn per row
+	for rows.Next() {
 		var o installment.Order
 		if err := rows.Scan(&o.ID, &o.CustomerID, &o.AmountCents, &o.Currency, &o.Status, &o.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan order: %w", err)
@@ -139,7 +135,7 @@ func (s *Store) ListOrdersByCustomer(ctx context.Context, customerID string) ([]
 		return orders, nil
 	}
 
-	// ONE query for the installments of ALL these orders (not one query per order).
+	// one query for all orders, not one per order
 	byOrder, err := s.installmentsFor(ctx, ids)
 	if err != nil {
 		return nil, err
@@ -191,8 +187,7 @@ func (s *Store) PayInstallment(ctx context.Context, id string) (installment.Inst
 
 	var in installment.Installment
 
-	// Pay with ONE conditional UPDATE: "only if it is not paid yet".
-	// RETURNING gives back the changed row; Scan puts it into our variable (same order!).
+	// one conditional UPDATE: only if not paid yet (this makes it idempotent)
 	err = tx.QueryRow(ctx,
 		`UPDATE installments
 		 SET status = 'paid', paid_at = now()
@@ -201,7 +196,7 @@ func (s *Store) PayInstallment(ctx context.Context, id string) (installment.Inst
 		id,
 	).Scan(&in.ID, &in.OrderID, &in.Seq, &in.AmountCents, &in.DueDate, &in.Status, &in.PaidAt)
 
-	// 0 rows changed. Why? Either there is no such installment, or it is already paid.
+	// 0 rows: the installment does not exist or is already paid
 	if errors.Is(err, pgx.ErrNoRows) {
 		var exists bool
 		if checkErr := tx.QueryRow(ctx,
@@ -211,22 +206,20 @@ func (s *Store) PayInstallment(ctx context.Context, id string) (installment.Inst
 			return installment.Installment{}, fmt.Errorf("check installment exists: %w", checkErr)
 		}
 		if !exists {
-			return installment.Installment{}, installment.ErrNotFound // -> 404
+			return installment.Installment{}, installment.ErrNotFound
 		}
-		return installment.Installment{}, installment.ErrAlreadyPaid // -> 409
+		return installment.Installment{}, installment.ErrAlreadyPaid
 	}
 	if err != nil {
 		return installment.Installment{}, fmt.Errorf("pay installment: %w", err)
 	}
 
-	// Lock the order row first. Why? Imagine two different installments of the same order
-	// are paid at the same moment. Each transaction would think "the other one is still
-	// unpaid", so nobody would complete the order. With the lock they go one after the
-	// other, and the second one sees the first one's payment.
+	// lock the order row so parallel payments of the same order run one after the other;
+	// otherwise both could miss the other one's payment and never complete the order
 	if _, err := tx.Exec(ctx, `SELECT 1 FROM orders WHERE id = $1 FOR UPDATE`, in.OrderID); err != nil {
 		return installment.Installment{}, fmt.Errorf("lock order: %w", err)
 	}
-	// If no unpaid installment is left in this order, the order is completed.
+	// complete the order when no unpaid installment is left
 	if _, err := tx.Exec(ctx,
 		`UPDATE orders SET status = 'completed'
 		 WHERE id = $1
@@ -242,13 +235,10 @@ func (s *Store) PayInstallment(ctx context.Context, id string) (installment.Inst
 	return in, nil
 }
 
-// MarkOverdue changes every installment that is still "pending" and whose due date
-// is before today to "overdue". It returns how many installments were changed.
-// An installment that is due TODAY is not late yet. A paid installment is never touched.
+// MarkOverdue sets pending installments with a due date before today to overdue.
+// Returns how many rows changed. Due today is not late; paid is never touched.
 func (s *Store) MarkOverdue(ctx context.Context, today time.Time) (int64, error) {
-	// Exec runs a command and tells how many rows it changed (we do not need the rows back).
-	// "status = 'pending'" makes sure we never touch a paid installment.
-	// "due_date < today" means strictly BEFORE today: an installment due today is not late yet.
+	// strictly "<" today: an installment due today is not late yet
 	tag, err := s.pool.Exec(ctx,
 		`UPDATE installments
 		 SET status = 'overdue'
@@ -258,6 +248,6 @@ func (s *Store) MarkOverdue(ctx context.Context, today time.Time) (int64, error)
 	if err != nil {
 		return 0, fmt.Errorf("mark overdue: %w", err)
 	}
-	// Second run: the rows are already "overdue", so the WHERE finds nothing and this is 0.
+	// a second run finds nothing: 0
 	return tag.RowsAffected(), nil
 }

@@ -15,8 +15,7 @@ import (
 	"github.com/mehmetd7mir/installment-service/internal/installment"
 )
 
-// newTestStore connects to a real Postgres. The tests are skipped when
-// TEST_DATABASE_URL is not set, so "go test ./..." still works without a database.
+// newTestStore connects to a real Postgres; skipped when TEST_DATABASE_URL is not set.
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
 	url := os.Getenv("TEST_DATABASE_URL")
@@ -34,7 +33,7 @@ func newTestStore(t *testing.T) *Store {
 func TestCreateOrder(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
-	// A new customer id for every run, so old test data does not disturb us.
+	// new customer per run, so old data does not matter
 	customer := fmt.Sprintf("test-%d", time.Now().UnixNano())
 	today := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
 
@@ -46,7 +45,7 @@ func TestCreateOrder(t *testing.T) {
 		t.Fatalf("got id %q and %d installments, want an id and 4 installments", order.ID, len(order.Installments))
 	}
 
-	// Look at the database itself, not only at what the function returned.
+	// check the database, not only the returned value
 	var count int
 	var sum int64
 	err = s.pool.QueryRow(ctx,
@@ -60,7 +59,7 @@ func TestCreateOrder(t *testing.T) {
 	}
 }
 
-// Too small amount: the error must come BEFORE anything is saved.
+// too small amount: nothing may be saved
 func TestCreateOrderTooSmallSavesNothing(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
@@ -97,7 +96,7 @@ func TestPayInstallment(t *testing.T) {
 	order := newTestOrder(t, s)
 	first := order.Installments[0].ID
 
-	// 1) First payment works.
+	// first payment works
 	paid, err := s.PayInstallment(ctx, first)
 	if err != nil {
 		t.Fatalf("first payment: %v", err)
@@ -106,17 +105,17 @@ func TestPayInstallment(t *testing.T) {
 		t.Errorf("got status %q and paid_at %v, want paid and a time", paid.Status, paid.PaidAt)
 	}
 
-	// 2) Paying again is refused (this becomes HTTP 409).
+	// second payment: already paid (409)
 	if _, err := s.PayInstallment(ctx, first); !errors.Is(err, installment.ErrAlreadyPaid) {
 		t.Errorf("second payment: error = %v, want ErrAlreadyPaid", err)
 	}
 
-	// 3) An id that does not exist (this becomes HTTP 404).
+	// unknown id (404)
 	if _, err := s.PayInstallment(ctx, unknownID); !errors.Is(err, installment.ErrNotFound) {
 		t.Errorf("unknown id: error = %v, want ErrNotFound", err)
 	}
 
-	// 4) The order is still active, because 3 installments are unpaid.
+	// the order stays active, 3 installments are unpaid
 	got, err := s.GetOrder(ctx, order.ID)
 	if err != nil {
 		t.Fatalf("GetOrder: %v", err)
@@ -126,7 +125,7 @@ func TestPayInstallment(t *testing.T) {
 	}
 }
 
-// All 4 installments paid at the same moment: the order must still become completed.
+// 4 installments paid at the same time: the order must end up completed
 func TestPayAllInstallmentsAtOnceCompletesOrder(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
@@ -153,7 +152,7 @@ func TestPayAllInstallmentsAtOnceCompletesOrder(t *testing.T) {
 	}
 }
 
-// 10 requests pay the SAME installment at the same moment: exactly one may win.
+// 10 parallel payments of one installment: exactly one wins
 func TestPaySameInstallmentTwiceAtOnce(t *testing.T) {
 	s := newTestStore(t)
 	ctx := context.Background()
@@ -196,7 +195,7 @@ func TestListOrdersByCustomer(t *testing.T) {
 		t.Errorf("got %d orders, want 1 order with 4 installments", len(orders))
 	}
 
-	// A customer without orders gets an empty list, not an error and not nil.
+	// no orders: empty list, no error
 	none, err := s.ListOrdersByCustomer(ctx, "nobody-"+order.CustomerID)
 	if err != nil || none == nil || len(none) != 0 {
 		t.Errorf("unknown customer: got %v, %v; want an empty list and no error", none, err)
@@ -208,14 +207,13 @@ func TestMarkOverdue(t *testing.T) {
 	ctx := context.Background()
 	customer := fmt.Sprintf("test-%d", time.Now().UnixNano())
 
-	// An order that started 40 days ago: the installments are due 40, 26 and 12 days ago,
-	// and the last one in 2 days. So three are late and one is not.
+	// order started 40 days ago: installments 1-3 are late, 4 is not
 	start := time.Now().AddDate(0, 0, -40)
 	order, err := s.CreateOrder(ctx, customer, 1001, "USD", start)
 	if err != nil {
 		t.Fatalf("CreateOrder: %v", err)
 	}
-	// The customer paid installment 2 in time: it must stay "paid".
+	// installment 2 was paid in time, it stays paid
 	if _, err := s.PayInstallment(ctx, order.Installments[1].ID); err != nil {
 		t.Fatalf("pay: %v", err)
 	}
@@ -224,7 +222,7 @@ func TestMarkOverdue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MarkOverdue: %v", err)
 	}
-	if changed < 2 { // other test data in the database can add more, so "at least"
+	if changed < 2 { // other test data may add more
 		t.Errorf("changed = %d, want at least 2", changed)
 	}
 
@@ -239,7 +237,7 @@ func TestMarkOverdue(t *testing.T) {
 		}
 	}
 
-	// Running it a second time changes nothing (safe to run every 5 minutes).
+	// a second run changes nothing
 	again, err := s.MarkOverdue(ctx, time.Now())
 	if err != nil {
 		t.Fatalf("MarkOverdue again: %v", err)

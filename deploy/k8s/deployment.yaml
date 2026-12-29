@@ -1,4 +1,4 @@
-# Deployment: "şu imajdan 2 kopya çalışsın, biri ölürse yenisini aç, güncellemeyi kademeli yap".
+# 2 replicas of the API; a failed pod is replaced, updates roll out slowly
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -19,31 +19,24 @@ spec:
       containers:
         - name: api
           image: installment-service:dev
-          # İmaj kind'a manuel yüklendi pull yapmicam
+          # image is loaded into kind by hand, no pull
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
           envFrom:
             - configMapRef:
                 name: installment-config
-          # The app needs DATABASE_URL. It contains the password, so we build it from the Secret
-          # that already holds the Postgres password. The password stays in ONE place.
+          # DATABASE_URL is built from the same Secret as the Postgres password
           env:
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  # TODO(Mehmet) 1: which Secret holds the password? Look at postgres.yaml (line 52-53).
-                  #   name: ____
-                  #   key:  ____
                   name: postgres-secret
                   key: POSTGRES_PASSWORD
             - name: DATABASE_URL
-              # $(POSTGRES_PASSWORD) is replaced by Kubernetes with the value above.
-              # The host is "postgres": the name of the Postgres Service (like "localhost" on your Mac).
-              # TODO(Mehmet) 2: fill the user name and the database name. Look at postgres.yaml (POSTGRES_USER, POSTGRES_DB).
+              # $(POSTGRES_PASSWORD) is filled in by Kubernetes; the host is the Postgres Service name
               value: postgres://installment:$(POSTGRES_PASSWORD)@postgres:5432/installment?sslmode=disable
 
-          # TODO(Mehmet) #1: Readiness probe. Hangi path "trafik alabilir misin?" sorusuna cevap veriyordu?
           readinessProbe:
             httpGet:
               path: /readyz
@@ -51,7 +44,6 @@ spec:
             initialDelaySeconds: 2
             periodSeconds: 5
 
-          # TODO(Mehmet) #2: Liveness probe. Hangi path "süreç yaşıyor mu?" sorusuna cevap veriyordu?
           livenessProbe:
             httpGet:
               path: /healthz
@@ -59,9 +51,7 @@ spec:
             initialDelaySeconds: 5
             periodSeconds: 10
 
-          # TODO(Mehmet) #3: requests = scheduler'ın pod'a GARANTİ ayırdığı kaynak, limits = TAVAN.
-          # Küçük bir Go servisi için başlangıç önerisi: cpu 50m, memory 32Mi (limit: 200m, 64Mi).
-          # "m" = milicore (1000m = 1 çekirdek), "Mi" = mebibayt.
+          # requests: reserved for the pod, limits: the ceiling (m = millicore)
           resources:
             requests:
               cpu: 50m
@@ -70,7 +60,7 @@ spec:
               cpu: 200m
               memory: 64Mi
 
-          # Güvenlik: root olma, ayrıcalık yükseltme, dosya sistemi salt-okunur.
+          # run as non-root, no privilege escalation, read-only filesystem
           securityContext:
             runAsNonRoot: true
             allowPrivilegeEscalation: false

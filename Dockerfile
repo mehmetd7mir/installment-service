@@ -1,25 +1,24 @@
-# ---- Aşama 1: derleme (builder) ----
-# Go derleyicisi büyük bir imajda gelir (~800 MB). Sadece derlemek için kullanıp sonra atacağız.
-# --platform=$BUILDPLATFORM: derleyiciyi hep BU makinenin mimarisinde çalıştır (emülasyon yok, hızlı).
-# Hedef mimariyi (amd64/arm64) Go'ya GOOS/GOARCH ile söyleyip "cross-compile" yapıyoruz.
+# build stage
+# the go image is large (~800 MB), only used to compile
+# build on the host architecture and cross-compile for the target (no emulation)
 FROM --platform=$BUILDPLATFORM golang:1.27 AS builder
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
 
-# Önce sadece bağımlılık dosyaları: kod değişse bile bu katman cache'ten gelir (hızlı build).
+# dependencies first, so this layer is cached when only the code changes
 COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .
-# CGO_ENABLED=0: C kütüphanesine bağımlı olmayan, tek parça statik binary üret.
-# -ldflags="-s -w": debug bilgisini at, dosya küçülsün.
+# static binary, no C libraries
+# -s -w: smaller binary
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/api ./cmd/api
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -ldflags="-s -w" -o /out/overdue ./cmd/overdue
 
-# ---- Aşama 2: çalıştırma (runtime) ----
-# distroless: içinde shell, paket yöneticisi yok -> küçük ve saldırı yüzeyi az.
-# :nonroot -> süreç root değil, yetkisiz kullanıcıyla çalışır.
+# runtime stage
+# distroless: no shell or package manager, small attack surface
+# nonroot: the process does not run as root
 FROM gcr.io/distroless/static-debian13:nonroot
 
 COPY --from=builder /out/api /api
@@ -27,7 +26,7 @@ COPY --from=builder /out/overdue /overdue
 
 ENV PORT=8080
 
-# EXPOSE sadece belgeleme amaçlıdır (portu gerçekten açan -p / Service'tir).
+# EXPOSE is documentation only
 EXPOSE 8080
 
 ENTRYPOINT ["/api"]

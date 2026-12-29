@@ -16,8 +16,7 @@ import (
 	"github.com/mehmetd7mir/installment-service/internal/installment"
 )
 
-// Store is what the handlers need from the database layer.
-// It is defined here, where it is used, so tests can give the handlers a fake store.
+// Store is what the handlers need from the db layer. Defined here so tests can use a fake.
 type Store interface {
 	Ping(ctx context.Context) error
 	CreateOrder(ctx context.Context, customerID string, amountCents int64, currency string, today time.Time) (installment.Order, error)
@@ -28,28 +27,27 @@ type Store interface {
 
 type API struct {
 	store Store
-	now   func() time.Time // a field, so tests can fix the date
+	now   func() time.Time
 }
 
 func New(store Store) *API {
 	return &API{store: store, now: time.Now}
 }
 
-// Routes connects "METHOD /path" to a handler function (Go 1.22 syntax).
-// {id} in the path can be read with r.PathValue("id").
+// Routes maps "METHOD /path" to handlers.
 func (a *API) Routes() http.Handler {
 	mux := http.NewServeMux()
 
-	// Liveness: "is the process alive?" Kubernetes restarts the pod if this fails.
+	// liveness: the process is alive
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("ok"))
 	})
 
-	// Readiness: "can you take traffic?" Needs the database. If not, Kubernetes sends no requests here.
+	// readiness: needs the database; if not ready, k8s sends no traffic
 	mux.HandleFunc("GET /readyz", a.readyz)
 
-	// Prometheus visits this address every few seconds and reads all the numbers.
+	// Prometheus scrapes this
 	mux.Handle("GET /metrics", promhttp.Handler())
 
 	mux.HandleFunc("POST /orders", a.createOrder)
@@ -71,12 +69,11 @@ var (
 	uuidRe     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 )
 
-// createOrder is the EXAMPLE handler. Read it from top to bottom:
-// read JSON -> check the input (400) -> call the store -> write JSON (201).
+// createOrder: read JSON, validate (400), call the store, answer 201.
 func (a *API) createOrder(w http.ResponseWriter, r *http.Request) {
-	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // read at most 1 MB
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20) // max 1 MB
 	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields() // a typo like "amout_cents" is an error, not silently ignored
+	dec.DisallowUnknownFields() // reject unknown fields
 
 	var req createOrderRequest
 	if err := dec.Decode(&req); err != nil {
@@ -105,7 +102,7 @@ func (a *API) createOrder(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *API) readyz(w http.ResponseWriter, r *http.Request) {
-	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second) // do not wait for ever
+	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	if err := a.store.Ping(ctx); err != nil {
 		slog.Warn("readyz: database not reachable", "err", err)
@@ -163,7 +160,7 @@ func (a *API) payInstallment(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverError(w, r, err)
 	default:
-		installmentsPaidTotal.Inc() // a business number: one more installment was paid
+		installmentsPaidTotal.Inc() // business metric
 		writeJSON(w, http.StatusOK, in)
 	}
 }
@@ -176,12 +173,12 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	}
 }
 
-// Every error answer has the same JSON shape: {"error": "message"}.
+// all errors look like {"error": "message"}
 func writeError(w http.ResponseWriter, status int, message string) {
 	writeJSON(w, status, map[string]string{"error": message})
 }
 
-// serverError logs the real reason, but tells the client nothing about our insides.
+// serverError logs the real error; the client only sees a generic message.
 func serverError(w http.ResponseWriter, r *http.Request, err error) {
 	slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 	writeError(w, http.StatusInternalServerError, "internal error")

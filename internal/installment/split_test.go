@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// Table-driven test: each row is one scenario, the loop below runs all of them.
+// table test: one row per case
 func TestSplit(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -31,7 +31,7 @@ func TestSplit(t *testing.T) {
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("Split(%d) = %v, want %v", tc.amount, got, tc.want)
 			}
-			// Rule that must always be true: the installments add up to the original amount.
+			// the parts must add up to the amount
 			var sum int64
 			for _, v := range got {
 				sum += v

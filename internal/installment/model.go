@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// Statuses. They are plain strings because the database stores them as text.
+// statuses are plain strings, stored as text
 const (
 	StatusPending = "pending"
 	StatusPaid    = "paid"
@@ -15,15 +15,15 @@ const (
 	OrderCompleted = "completed"
 )
 
-// Errors that the store returns. The HTTP layer turns them into status codes.
+// returned by the store, mapped to 404 / 409 in the handlers
 var (
-	ErrNotFound    = errors.New("not found")                // -> 404
-	ErrAlreadyPaid = errors.New("installment already paid") // -> 409
+	ErrNotFound    = errors.New("not found")
+	ErrAlreadyPaid = errors.New("installment already paid")
 )
 
 // Installment is one part of an order.
-// DueDate is a "2006-01-02" string, because the database column is a date (no time, no timezone).
-// PaidAt is a pointer: nil means "not paid yet" (it becomes null in JSON).
+// DueDate is YYYY-MM-DD text (the column is a date).
+// PaidAt is nil until paid (null in JSON).
 type Installment struct {
 	ID          string     `json:"id"`
 	OrderID     string     `json:"order_id"`

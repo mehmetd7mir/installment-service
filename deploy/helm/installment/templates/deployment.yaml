@@ -4,7 +4,7 @@ metadata:
   name: installment-api
   namespace: {{ .Release.Namespace }}
   labels:
-    app: installment-api # Prometheus finds our pods with this label
+    app: installment-api # used by Prometheus
 spec:
   replicas: {{ .Values.replicaCount }}
   selector:
@@ -15,7 +15,7 @@ spec:
       labels:
         app: installment-api
       annotations:
-        # If the settings change, the hash changes, and the pods restart by themselves.
+        # restart the pods when the config changes
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       containers:
