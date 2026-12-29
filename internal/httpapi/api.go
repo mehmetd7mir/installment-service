@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+
 	"github.com/mehmetd7mir/installment-service/internal/installment"
 )
 
@@ -46,6 +48,9 @@ func (a *API) Routes() http.Handler {
 
 	// Readiness: "can you take traffic?" Needs the database. If not, Kubernetes sends no requests here.
 	mux.HandleFunc("GET /readyz", a.readyz)
+
+	// Prometheus visits this address every few seconds and reads all the numbers.
+	mux.Handle("GET /metrics", promhttp.Handler())
 
 	mux.HandleFunc("POST /orders", a.createOrder)
 	mux.HandleFunc("GET /orders/{id}", a.getOrder)
@@ -158,6 +163,7 @@ func (a *API) payInstallment(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		serverError(w, r, err)
 	default:
+		installmentsPaidTotal.Inc() // a business number: one more installment was paid
 		writeJSON(w, http.StatusOK, in)
 	}
 }
