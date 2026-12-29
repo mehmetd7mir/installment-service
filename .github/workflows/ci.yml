@@ -13,6 +13,34 @@ jobs:
   # İŞ 1: kodu kontrol et
   check:
     runs-on: ubuntu-latest # GitHub'ın geçici bir Linux bilgisayarı
+
+    # A helper container that runs NEXT TO our job. We need a real Postgres for the
+    # integration tests. It lives only while this job runs, then it is deleted.
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: installment
+          POSTGRES_PASSWORD: ci-password # a throwaway password for a throwaway database
+          POSTGRES_DB: installment
+        ports:
+          # TODO(Mehmet) 1: open the database port to the job.
+          # Format "outside:inside". Postgres listens on 5432 inside the container.
+          # We want to reach it on 5432 too, so write:  - "____:5432"
+          - "5432:5432"
+        # The job must wait until Postgres is really ready (same idea as our readiness probe).
+        options: >-
+          --health-cmd "pg_isready -U installment"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # Steps can read this value as ${{ env.TEST_DATABASE_URL }}; Go tests read it as an env var.
+    env:
+      # TODO(Mehmet) 2: fill the address of the database. Hint: the job and the service
+      # share the same machine, so the host name is the one you used on your Mac. Write:  ____
+      TEST_DATABASE_URL: postgres://installment:ci-password@localhost:5432/installment?sslmode=disable
+
     steps:
       - name: Kodu indir
         uses: actions/checkout@v7
@@ -27,10 +55,16 @@ jobs:
         with:
           version: v2.16
 
+      # Create the tables in the empty CI database (same migration files as on your Mac).
+      # We use the official migrate Docker image, so we do not have to install anything.
+      - name: Migrations
+        run: >-
+          docker run --rm --network host -v "${{ github.workspace }}/migrations:/migrations"
+          migrate/migrate -path=/migrations -database "$TEST_DATABASE_URL" up
+
       - name: Test
-        # TODO(Mehmet): projedeki TÜM Go testlerini çalıştıran komut ne?
-        # İpucu: "go <komut> ./..."  (./... = bu klasör ve altındaki her şey)
-        run: go test ./...
+        # -race finds data races (two goroutines touching the same data). Our pay tests use many goroutines.
+        run: go test -race ./...
 
   # İŞ 2: Docker imajı oluştur (İş 1 geçerse)
   image:
