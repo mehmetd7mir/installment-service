@@ -1,0 +1,32 @@
+# A Helm HOOK: this Job runs BEFORE every install and upgrade.
+# So the tables are always up to date before the new API pods start.
+# If the migration fails, Helm stops and the release is not changed.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: migrate
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-delete-policy": before-hook-creation # delete the old Job before a new run
+spec:
+  backoffLimit: 3
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: migrate
+          image: {{ .Values.migrate.image }}
+          args:
+            - -path=/migrations
+            - -database=$(DATABASE_URL)
+            - up
+          env:
+            {{- include "installment.dbenv" . | nindent 12 }}
+          volumeMounts:
+            - name: sql-files
+              mountPath: /migrations
+      volumes:
+        - name: sql-files
+          configMap:
+            name: {{ .Values.migrate.configMapName }}

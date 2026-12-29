@@ -1,0 +1,6 @@
+apiVersion: v2
+name: installment
+description: Installment (buy now, pay later) API, its migration job and the overdue cron job
+type: application
+version: 0.1.0     # version of the chart (the templates)
+appVersion: "0.1.0" # version of the app inside
