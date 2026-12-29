@@ -64,6 +64,7 @@ func main() {
 	//   api     := httpapi.New(store)     <- the handlers
 	//   handler := api.Routes()           <- the router (with request logging)
 	// (use another name than "store", it is also the package name)
+
 	srv := &http.Server{
 		Addr:              ":" + port,
 		Handler:           handler,

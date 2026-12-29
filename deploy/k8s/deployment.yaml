@@ -26,6 +26,22 @@ spec:
           envFrom:
             - configMapRef:
                 name: installment-config
+          # The app needs DATABASE_URL. It contains the password, so we build it from the Secret
+          # that already holds the Postgres password. The password stays in ONE place.
+          env:
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  # TODO(Mehmet) 1: which Secret holds the password? Look at postgres.yaml (line 52-53).
+                  #   name: ____
+                  #   key:  ____
+                  name: postgres-secret
+                  key: POSTGRES_PASSWORD
+            - name: DATABASE_URL
+              # $(POSTGRES_PASSWORD) is replaced by Kubernetes with the value above.
+              # The host is "postgres": the name of the Postgres Service (like "localhost" on your Mac).
+              # TODO(Mehmet) 2: fill the user name and the database name. Look at postgres.yaml (POSTGRES_USER, POSTGRES_DB).
+              value: postgres://installment:$(POSTGRES_PASSWORD)@postgres:5432/installment?sslmode=disable
 
           # TODO(Mehmet) #1: Readiness probe. Hangi path "trafik alabilir misin?" sorusuna cevap veriyordu?
           readinessProbe:
