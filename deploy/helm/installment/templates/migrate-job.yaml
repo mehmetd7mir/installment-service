@@ -1,6 +1,5 @@
-# A Helm HOOK: this Job runs BEFORE every install and upgrade.
-# So the tables are always up to date before the new API pods start.
-# If the migration fails, Helm stops and the release is not changed.
+# Helm hook: runs before every install and upgrade, so the tables are up to date before new pods start.
+# If it fails, Helm stops and the release stays as it was.
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -8,7 +7,7 @@ metadata:
   namespace: {{ .Release.Namespace }}
   annotations:
     "helm.sh/hook": pre-install,pre-upgrade
-    "helm.sh/hook-delete-policy": before-hook-creation # delete the old Job before a new run
+    "helm.sh/hook-delete-policy": before-hook-creation
 spec:
   backoffLimit: 3
   template:

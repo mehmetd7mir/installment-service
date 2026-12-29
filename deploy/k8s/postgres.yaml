@@ -1,10 +1,10 @@
-# Postgres'i cluster içinde çalıştırmak ÖĞRENME amaçlı. Gerçek hayatta yönetilen DB (AWS RDS) tercih edilir:
-# yedek, yama, yüksek erişilebilirlik ve failover'ı sağlayıcı yönetir; StatefulSet'te bunlar bizim işimiz.
+# Postgres in the cluster is for learning. In production a managed database (RDS) is better:
+# backups, patches and failover are handled for you.
 #
-# Şifre Secret'ta durur ve repoya GİRMEZ. Şu komutla elle oluşturulur:
-#   kubectl -n installment create secret generic postgres-secret --from-literal=POSTGRES_PASSWORD='<şifre>'
+# The password is a Secret, created by hand and never committed:
+#   kubectl -n installment create secret generic postgres-secret --from-literal=POSTGRES_PASSWORD='<password>'
 ---
-# Headless Service (clusterIP: None): tek bir sanal IP yok, "postgres" adı doğrudan pod'a çözülür.
+# headless Service (clusterIP: None): the name "postgres" resolves to the pod
 apiVersion: v1
 kind: Service
 metadata:
@@ -18,8 +18,7 @@ spec:
     - name: pg
       port: 5432
 ---
-# StatefulSet: Deployment'tan farkı sabit isim (postgres-0) ve pod'a bağlı kalıcı disk (PVC).
-# Pod silinse de disk kalır, yeni pod aynı diske bağlanır.
+# StatefulSet: stable name (postgres-0) and a persistent volume that survives pod deletion.
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
@@ -51,7 +50,7 @@ spec:
                 secretKeyRef:
                   name: postgres-secret
                   key: POSTGRES_PASSWORD
-            # Disk köküne "lost+found" gelebilir; Postgres boş klasör ister -> alt klasör kullan.
+            # the volume root can contain lost+found; Postgres wants an empty dir, so use a subfolder
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
           readinessProbe:

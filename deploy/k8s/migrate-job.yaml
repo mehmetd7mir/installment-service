@@ -1,5 +1,4 @@
-# A Job runs ONE time and stops (a Deployment runs for ever).
-# This Job creates the tables. The SQL files come from the ConfigMap "migrations":
+# One-time Job that creates the tables from the ConfigMap "migrations":
 #   kubectl -n installment create configmap migrations --from-file=migrations/
 apiVersion: batch/v1
 kind: Job
@@ -7,10 +6,10 @@ metadata:
   name: migrate
   namespace: installment
 spec:
-  backoffLimit: 3 # if the Job fails, try max 3 more times
+  backoffLimit: 3
   template:
     spec:
-      # If the container fails, restart it (max backoffLimit times). A Job never uses "Always".
+      # restart the container on failure (a Job never uses Always)
       restartPolicy: OnFailure
       containers:
         - name: migrate
@@ -29,11 +28,9 @@ spec:
               value: postgres://installment:$(POSTGRES_PASSWORD)@postgres:5432/installment?sslmode=disable
           volumeMounts:
             - name: sql-files
-              # The SQL files appear in this folder INSIDE the container.
-              # It must be the same folder as "-path=" above.
+              # must match -path= above
               mountPath: /migrations
       volumes:
         - name: sql-files
           configMap:
-            # The ConfigMap we created with: kubectl create configmap migrations --from-file=migrations/
             name: migrations

@@ -1,7 +1,5 @@
-# Prometheus: every 15 seconds it visits /metrics of our pods and stores the numbers.
-#
-# 1) Permission: Prometheus must ASK Kubernetes "which pods exist?". That is service discovery.
-#    A ServiceAccount is the identity of a pod. The ClusterRole says what it may do.
+# Prometheus scrapes /metrics of the API pods every 15 seconds.
+# It asks Kubernetes which pods exist (service discovery), so it needs read access to pods.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -15,7 +13,7 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: ["pods"]
-    verbs: ["get", "list", "watch"] # read only
+    verbs: ["get", "list", "watch"]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
@@ -30,7 +28,7 @@ subjects:
     name: prometheus
     namespace: monitoring
 ---
-# 2) Settings: which pods to read, and the alert rule.
+# config: which pods to scrape, and the alert rule
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -49,15 +47,15 @@ data:
             namespaces:
               names: [installment]
         relabel_configs:
-          # Keep only the pods that have the label  app=installment-api
+          # keep only pods with the label app=installment-api
           - source_labels: [__meta_kubernetes_pod_label_app]
             action: keep
             regex: installment-api
-          # A pod can have many ports. Keep only the port of our API.
+          # keep only the API port
           - source_labels: [__meta_kubernetes_pod_container_port_number]
             action: keep
             regex: "8080"
-          # Put the pod name into a label, so we can see which pod a number comes from.
+          # add the pod name as a label
           - source_labels: [__meta_kubernetes_pod_name]
             target_label: pod
   alerts.yml: |
@@ -65,19 +63,18 @@ data:
       - name: installment
         rules:
           - alert: HighErrorRate
-            # Share of 5xx answers among all answers, over the last 5 minutes.
-            # =~"5.." is a pattern: status starts with 5 and has 3 characters.
+            # share of 5xx answers in the last 5 minutes
             expr: |
               sum(rate(http_requests_total{status=~"5.."}[5m]))
                 /
               sum(rate(http_requests_total[5m])) > 0.05
-            for: 2m # it must stay true for 2 minutes, so one bad second does not wake anybody
+            for: 2m # must hold for 2 minutes
             labels:
               severity: page
             annotations:
               summary: "More than 5% of the requests fail with 5xx"
 ---
-# 3) The program itself.
+# the program
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -116,7 +113,7 @@ spec:
           configMap:
             name: prometheus-config
         - name: data
-          emptyDir: {} # data is lost when the pod restarts: fine for a learning project
+          emptyDir: {} # data is lost on restart (fine here)
 ---
 apiVersion: v1
 kind: Service

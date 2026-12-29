@@ -1,7 +1,5 @@
-# Security group = sunucunun güvenlik duvarı: "hangi kapıya (port) kim gelebilir?"
-# Yazılmayan her şey KAPALIDIR.
-#   var.my_ip     -> sadece senin adresin
-#   "0.0.0.0/0"   -> internetteki herkes
+# Security group = firewall of the server. Anything not listed is closed.
+# var.my_ip = only my address, "0.0.0.0/0" = everyone
 
 resource "aws_security_group" "k3s" {
   name        = "installment-k3s"
@@ -9,34 +7,34 @@ resource "aws_security_group" "k3s" {
   vpc_id      = data.aws_vpc.default.id
 }
 
-# Kapı 22 (SSH): sunucuya terminalden girmek. Kim girebilmeli?
+# port 22 (SSH)
 resource "aws_vpc_security_group_ingress_rule" "ssh" {
   security_group_id = aws_security_group.k3s.id
   ip_protocol       = "tcp"
   from_port         = 22
   to_port           = 22
-  cidr_ipv4         = var.my_ip # TODO(Mehmet) #1
+  cidr_ipv4         = var.my_ip
 }
 
-# Kapı 6443 (Kubernetes API): kubectl ile cluster'ı yönetmek. Kim yönetebilmeli?
+# port 6443 (Kubernetes API, kubectl)
 resource "aws_vpc_security_group_ingress_rule" "k8s_api" {
   security_group_id = aws_security_group.k3s.id
   ip_protocol       = "tcp"
   from_port         = 6443
   to_port           = 6443
-  cidr_ipv4         = var.my_ip # TODO(Mehmet) #2
+  cidr_ipv4         = var.my_ip
 }
 
-# Kapı 80 (HTTP): uygulamamız. Kim ulaşabilmeli?
+# port 80 (HTTP, the app)
 resource "aws_vpc_security_group_ingress_rule" "http" {
   security_group_id = aws_security_group.k3s.id
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
-  cidr_ipv4         = "0.0.0.0/0" # TODO(Mehmet) #3
+  cidr_ipv4         = "0.0.0.0/0"
 }
 
-# Dışarı çıkış serbest: sunucu paket ve imaj indirebilsin.
+# all outgoing traffic allowed (package and image downloads)
 resource "aws_vpc_security_group_egress_rule" "all" {
   security_group_id = aws_security_group.k3s.id
   ip_protocol       = "-1"

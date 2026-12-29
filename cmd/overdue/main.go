@@ -1,6 +1,5 @@
-// Command overdue runs ONCE: it marks late installments as "overdue" and exits.
-// In Kubernetes a CronJob starts it every few minutes. It is a separate program
-// (not a part of the API) so a slow job can never slow down the API.
+// overdue marks late installments as overdue and exits.
+// It runs as a k8s CronJob, separate from the API.
 package main
 
 import (
@@ -23,7 +22,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	// The whole job may take at most 30 seconds. After that the context is cancelled.
+	// give up after 30 seconds
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 
@@ -37,7 +36,7 @@ func main() {
 	changed, err := store.New(pool).MarkOverdue(ctx, time.Now().UTC())
 	if err != nil {
 		slog.Error("mark overdue failed", "err", err)
-		os.Exit(1) // exit code 1 = the Job failed, Kubernetes will notice
+		os.Exit(1) // non-zero exit = failed Job
 	}
 	slog.Info("overdue job finished", "marked_overdue", changed)
 }

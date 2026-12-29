@@ -1,4 +1,4 @@
-# Build context'e gereksiz/gizli şeyler girmesin (hem hız hem güvenlik)
+# keep unneeded and secret files out of the build context
 .git
 .gitignore
 .env

@@ -1,6 +1,5 @@
-# Grafana draws the graphs. It asks Prometheus (with PromQL) and shows the answer.
-#
-# 1) Tell Grafana where Prometheus is (a "data source") and where the dashboard files are.
+# Grafana shows the graphs. It queries Prometheus with PromQL.
+# data source (Prometheus) and dashboard files:
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -14,7 +13,7 @@ data:
         uid: prometheus
         type: prometheus
         access: proxy
-        url: http://prometheus.monitoring.svc:9090 # the Service name of Prometheus
+        url: http://prometheus.monitoring.svc:9090
         isDefault: true
   dashboards.yaml: |
     apiVersion: 1
@@ -44,7 +43,7 @@ spec:
           image: grafana/grafana:12.1.0
           imagePullPolicy: IfNotPresent
           env:
-            # ONLY for a local learning cluster: no login. Never do this on the internet.
+            # local cluster only: no login. Never do this on the internet.
             - name: GF_AUTH_ANONYMOUS_ENABLED
               value: "true"
             - name: GF_AUTH_ANONYMOUS_ORG_ROLE
@@ -74,7 +73,7 @@ spec:
             items: [{key: dashboards.yaml, path: dashboards.yaml}]
         - name: dashboards
           configMap:
-            name: grafana-dashboards # created from deploy/monitoring/dashboard.json (see README of this step)
+            name: grafana-dashboards # from deploy/monitoring/dashboard.json
 ---
 apiVersion: v1
 kind: Service

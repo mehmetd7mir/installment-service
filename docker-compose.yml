@@ -1,10 +1,10 @@
-# Lokal geliştirme: api + postgres tek komutla (docker compose up --build)
+# local dev: api + postgres (docker compose up --build)
 services:
   postgres:
     image: postgres:17-alpine
     environment:
       POSTGRES_USER: installment
-      # Sadece lokal geliştirme varsayılanı. Gerçek ortamda Secret/env ile verilir, repoya girmez.
+      # dev default only; real environments use a Secret
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-devpassword}
       POSTGRES_DB: installment
     ports:
@@ -24,7 +24,7 @@ services:
     environment:
       PORT: "8080"
       LOG_LEVEL: info
-      # Henüz kullanmıyoruz (Faz 6). Servis adı "postgres" compose ağında DNS adı olur.
+      # the service name "postgres" is its DNS name in the compose network
       DATABASE_URL: postgres://installment:${POSTGRES_PASSWORD:-devpassword}@postgres:5432/installment?sslmode=disable
     depends_on:
       postgres:

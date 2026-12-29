@@ -14,8 +14,7 @@ import (
 	"github.com/mehmetd7mir/installment-service/internal/installment"
 )
 
-// fakeStore is a store that does not use a database. We tell it what to answer.
-// So these tests are fast and need no Postgres.
+// fakeStore has no database; tests tell it what to return.
 type fakeStore struct {
 	createErr error
 	payErr    error
@@ -47,9 +46,9 @@ func (f fakeStore) PayInstallment(context.Context, string) (installment.Installm
 	return installment.Installment{Status: installment.StatusPaid}, nil
 }
 
-// send runs one request through the real router and returns the answer.
+// send runs one request through the real router.
 func send(store Store, method, path, body string) *httptest.ResponseRecorder {
-	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil))) // keep the test output quiet
+	slog.SetDefault(slog.New(slog.NewTextHandler(io.Discard, nil)))
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	rec := httptest.NewRecorder()
 	New(store).Routes().ServeHTTP(rec, req)
@@ -138,7 +137,7 @@ func TestListCustomerOrdersEmptyIsArray(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	// [] and not null: clients can loop over it without a nil check.
+	// [] not null
 	if got := strings.TrimSpace(rec.Body.String()); got != `{"orders":[]}` {
 		t.Errorf("body = %s, want {\"orders\":[]}", got)
 	}
@@ -148,14 +147,14 @@ func TestReadyz(t *testing.T) {
 	if rec := send(fakeStore{}, "GET", "/readyz", ""); rec.Code != http.StatusOK {
 		t.Errorf("database up: status = %d, want 200", rec.Code)
 	}
-	// If the database is down, Kubernetes must stop sending traffic to this pod: 503.
+	// database down: 503
 	rec := send(fakeStore{pingErr: errors.New("connection refused")}, "GET", "/readyz", "")
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Errorf("database down: status = %d, want 503", rec.Code)
 	}
 }
 
-// After some requests, /metrics must show them. This also proves the numbers are right.
+// /metrics must show the requests above
 func TestMetricsCountRequests(t *testing.T) {
 	const id = "44444444-4444-4444-4444-444444444444"
 	send(fakeStore{}, "POST", "/installments/"+id+"/pay", "")                                   // 200
@@ -164,7 +163,7 @@ func TestMetricsCountRequests(t *testing.T) {
 
 	body := send(fakeStore{}, "GET", "/metrics", "").Body.String()
 
-	// The route label is the pattern, not the real path with the uuid.
+	// the route label is the pattern, not the real path
 	for _, want := range []string{
 		`http_requests_total{method="POST",route="POST /installments/{id}/pay",status="200"}`,
 		`http_requests_total{method="POST",route="POST /installments/{id}/pay",status="409"}`,

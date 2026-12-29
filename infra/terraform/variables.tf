@@ -5,7 +5,7 @@ variable "region" {
 
 variable "instance_type" {
   type    = string
-  default = "t4g.small" # 2 vCPU, 2 GB, arm64 (AWS Free planda izinli)
+  default = "t4g.small" # 2 vCPU, 2 GB, arm64
 }
 
 variable "ssh_public_key_path" {
@@ -13,8 +13,8 @@ variable "ssh_public_key_path" {
   default = "~/.ssh/installment.pub"
 }
 
-# Senin ev/ofis IP'n. Repoya girmemesi için terraform.tfvars dosyasında durur (.gitignore'da).
+# my IP; lives in terraform.tfvars (git-ignored)
 variable "my_ip" {
   type        = string
-  description = "Örnek: 203.0.113.7/32  (/32 = tam olarak tek adres)"
+  description = "Example: 203.0.113.7/32 (/32 means exactly one address)"
 }

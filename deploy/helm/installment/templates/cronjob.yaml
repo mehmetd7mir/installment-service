@@ -1,6 +1,5 @@
 {{- if .Values.overdue.enabled }}
-# A CronJob starts a Job on a schedule (like cron on Linux).
-# It runs the /overdue program from the SAME image as the API.
+# runs /overdue (same image as the API) on a schedule
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -8,10 +7,9 @@ metadata:
   namespace: {{ .Release.Namespace }}
 spec:
   schedule: {{ .Values.overdue.schedule | quote }}
-  # If the previous run is still going when the next one is due, skip the new one.
-  # (Other options: Allow = run both, Replace = stop the old one.)
+  # skip a run if the previous one is still going
   concurrencyPolicy: Forbid
-  successfulJobsHistoryLimit: 3 # keep the last 3 finished Jobs, so we can read their logs
+  successfulJobsHistoryLimit: 3 # keep logs of the last 3 jobs
   failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
@@ -24,8 +22,7 @@ spec:
             - name: overdue
               image: {{ include "installment.image" . }}
               imagePullPolicy: {{ .Values.image.pullPolicy }}
-              # The image starts /api by default. "command" replaces that ENTRYPOINT,
-              # so this Job runs the other program we copied in the Dockerfile.
+              # command replaces the image entrypoint (/api) with the other binary
               command: ["/overdue"]
               env:
                 {{- include "installment.dbenv" . | nindent 16 }}
