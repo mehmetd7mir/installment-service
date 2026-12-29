@@ -16,5 +16,5 @@ variable "ssh_public_key_path" {
 # my IP; lives in terraform.tfvars (git-ignored)
 variable "my_ip" {
   type        = string
-  description = "Örnek: 203.0.113.7/32  (/32 = tam olarak tek adres)"
+  description = "Example: 203.0.113.7/32 (/32 means exactly one address)"
 }
