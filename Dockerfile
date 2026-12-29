@@ -8,7 +8,7 @@ ARG TARGETARCH
 WORKDIR /src
 
 # Önce sadece bağımlılık dosyaları: kod değişse bile bu katman cache'ten gelir (hızlı build).
-COPY go.mod ./
+COPY go.mod go.sum ./
 RUN go mod download
 
 COPY . .

@@ -154,3 +154,29 @@ func TestReadyz(t *testing.T) {
 		t.Errorf("database down: status = %d, want 503", rec.Code)
 	}
 }
+
+// After some requests, /metrics must show them. This also proves the numbers are right.
+func TestMetricsCountRequests(t *testing.T) {
+	const id = "44444444-4444-4444-4444-444444444444"
+	send(fakeStore{}, "POST", "/installments/"+id+"/pay", "")                                   // 200
+	send(fakeStore{payErr: installment.ErrAlreadyPaid}, "POST", "/installments/"+id+"/pay", "") // 409
+	send(fakeStore{}, "GET", "/nothing-here", "")                                               // 404 from the router
+
+	body := send(fakeStore{}, "GET", "/metrics", "").Body.String()
+
+	// The route label is the pattern, not the real path with the uuid.
+	for _, want := range []string{
+		`http_requests_total{method="POST",route="POST /installments/{id}/pay",status="200"}`,
+		`http_requests_total{method="POST",route="POST /installments/{id}/pay",status="409"}`,
+		`http_requests_total{method="GET",route="unmatched",status="404"}`,
+		`http_request_duration_seconds_bucket{method="POST",route="POST /installments/{id}/pay",le="0.005"}`,
+		`installments_paid_total`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("/metrics does not contain %s", want)
+		}
+	}
+	if strings.Contains(body, id) {
+		t.Error("/metrics contains the real uuid: the route label must be the pattern")
+	}
+}
